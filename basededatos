@@ -1,0 +1,398 @@
+DROP DATABASE IF EXISTS securesys;
+CREATE DATABASE securesys CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE securesys;
+
+
+CREATE TABLE Instalaciones (
+  id_instalacion INT AUTO_INCREMENT PRIMARY KEY,
+  nombre VARCHAR(150) NOT NULL UNIQUE,
+  tipo ENUM('Residencial','Comercial','Industrial','Gubernamental','Otro') NOT NULL,
+  descripcion TEXT,
+  ubicacion VARCHAR(255),
+  parent_id INT DEFAULT NULL, -- opcional para jerarquía
+  creado_en DATETIME DEFAULT CURRENT_TIMESTAMP,
+  actualizado_en DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FULLTEXT KEY ft_instalaciones_descripcion (descripcion)
+) ENGINE=InnoDB;
+
+
+CREATE TABLE Personal (
+  id_personal INT AUTO_INCREMENT PRIMARY KEY,
+  nombre VARCHAR(150) NOT NULL,
+  especialidad ENUM('Vigilante','Escolta','Supervisor','Operador','Analista','Otro') NOT NULL,
+  experiencia INT NOT NULL DEFAULT 0,
+  telefono VARCHAR(30),
+  correo VARCHAR(150),
+  id_instalacion INT DEFAULT NULL,
+  creado_en DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (id_instalacion) REFERENCES Instalaciones(id_instalacion) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+
+CREATE TABLE Dispositivos (
+  id_dispositivo INT AUTO_INCREMENT PRIMARY KEY,
+  tipo ENUM('Cámara','Sensor','Alarma','Panel de Control','Otro') NOT NULL,
+  ubicacion VARCHAR(200),
+  serial VARCHAR(100) UNIQUE,
+  estado ENUM('Activo','Inactivo','Mantenimiento') DEFAULT 'Activo',
+  id_instalacion INT NOT NULL,
+  creado_en DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (id_instalacion) REFERENCES Instalaciones(id_instalacion) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE Incidentes (
+  id_incidente INT AUTO_INCREMENT PRIMARY KEY,
+  tipo ENUM('Robo','Intrusión','Falla Técnica','Emergencia Médica','Otro') NOT NULL,
+  descripcion TEXT,
+  gravedad TINYINT UNSIGNED DEFAULT 1,
+  fecha_hora DATETIME DEFAULT CURRENT_TIMESTAMP,
+  tiempo_respuesta INT, -- minutos
+  id_instalacion INT NOT NULL,
+  creado_en DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (id_instalacion) REFERENCES Instalaciones(id_instalacion) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+
+CREATE TABLE Comunicaciones (
+  id_comunicacion INT AUTO_INCREMENT PRIMARY KEY,
+  tipo VARCHAR(80),
+  mensaje TEXT,
+  fecha_envio DATETIME DEFAULT CURRENT_TIMESTAMP,
+  respuesta_enviada BOOLEAN DEFAULT FALSE,
+  id_incidente INT NOT NULL,
+  id_personal INT DEFAULT NULL,
+  FOREIGN KEY (id_incidente) REFERENCES Incidentes(id_incidente) ON DELETE CASCADE,
+  FOREIGN KEY (id_personal) REFERENCES Personal(id_personal) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+
+CREATE TABLE Personal_Incidente (
+  id_personal INT NOT NULL,
+  id_incidente INT NOT NULL,
+  rol VARCHAR(80),
+  tiempo_asignacion INT, -- minutos
+  PRIMARY KEY (id_personal, id_incidente),
+  FOREIGN KEY (id_personal) REFERENCES Personal(id_personal) ON DELETE CASCADE,
+  FOREIGN KEY (id_incidente) REFERENCES Incidentes(id_incidente) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE Dispositivo_Incidente (
+  id_dispositivo INT NOT NULL,
+  id_incidente INT NOT NULL,
+  observacion VARCHAR(300),
+  PRIMARY KEY (id_dispositivo, id_incidente),
+  FOREIGN KEY (id_dispositivo) REFERENCES Dispositivos(id_dispositivo) ON DELETE CASCADE,
+  FOREIGN KEY (id_incidente) REFERENCES Incidentes(id_incidente) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+
+CREATE TABLE Usuarios (
+  id_usuario INT AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(80) NOT NULL UNIQUE,
+  hash_pass VARCHAR(255) NOT NULL,
+  rol ENUM('Admin','Supervisor','Operador','Observador') DEFAULT 'Operador',
+  activo BOOLEAN DEFAULT TRUE,
+  id_personal INT DEFAULT NULL,
+  creado_en DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (id_personal) REFERENCES Personal(id_personal) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+
+CREATE INDEX idx_personal_experiencia ON Personal(experiencia);
+CREATE INDEX idx_personal_instalacion ON Personal(id_instalacion);
+
+CREATE INDEX idx_dispositivos_tipo ON Dispositivos(tipo);
+CREATE INDEX idx_dispositivos_instalacion ON Dispositivos(id_instalacion);
+
+CREATE INDEX idx_incidentes_fecha_hora ON Incidentes(fecha_hora);
+CREATE INDEX idx_incidentes_tipo_fecha ON Incidentes(tipo, fecha_hora);
+CREATE INDEX idx_incidentes_instalacion ON Incidentes(id_instalacion);
+
+CREATE INDEX idx_comunicaciones_respuesta ON Comunicaciones(respuesta_enviada);
+
+
+CREATE FULLTEXT INDEX ft_incidentes_descripcion ON Incidentes(descripcion);
+
+
+INSERT INTO Instalaciones (nombre,tipo,descripcion,ubicacion) VALUES
+('Edificio Alfa','Comercial','Centro de control de alta seguridad y respaldo','Calle 1'),
+('Residencia Beta','Residencial','Conjunto cerrado de alto valor y vigilancia 24h','Barrio Norte'),
+('Planta Gamma','Industrial','Área de alta seguridad y valor estratégico','Zona Industrial');
+
+INSERT INTO Personal (nombre,especialidad,experiencia,telefono,correo,id_instalacion) VALUES
+('Carlos Ruiz','Vigilante',6,'300100200','c.ruiz@securesys.com',1),
+('María García','Supervisor',9,'300200300','m.garcia@securesys.com',1),
+('Luis Morales','Escolta',5,'300300400','l.morales@securesys.com',2),
+('Ana Torres','Operador',2,'300400500','a.torres@securesys.com',NULL);
+
+INSERT INTO Dispositivos (tipo,ubicacion,serial,estado,id_instalacion) VALUES
+('Cámara','Entrada Principal','CAM-ALFA-001','Activo',1),
+('Sensor','Bodega','SEN-GAM-002','Activo',3),
+('Cámara','Entrada Lateral','CAM-BETA-003','Mantenimiento',2);
+
+INSERT INTO Incidentes (tipo,descripcion,gravedad,fecha_hora,tiempo_respuesta,id_instalacion) VALUES
+('Robo','Intento de robo en recepción',4,'2024-02-10 23:15:00',20,1),
+('Intrusión','Acceso no autorizado por puerta lateral',5,'2024-02-15 02:30:00',12,2),
+('Falla Técnica','Corte de energía en sector B',3,'2024-01-20 14:00:00',45,3),
+('Robo','Hurto de mercancía en área de carga',4,'2024-03-05 11:20:00',30,3);
+
+INSERT INTO Comunicaciones (tipo,mensaje,respuesta_enviada,id_incidente,id_personal) VALUES
+('Emergencia','Alarma activada en Alfa. Solicito apoyo.',TRUE,1,1),
+('Reporte','Se registra mantenimiento en cámara 003.',FALSE,2,3),
+('Emergencia','Confirmado: personal en sitio.',TRUE,1,2);
+
+INSERT INTO Personal_Incidente (id_personal,id_incidente,rol,tiempo_asignacion) VALUES
+(1,1,'Respondió',15),(2,1,'Coordinó',5),(3,2,'Intervino',12);
+
+INSERT INTO Dispositivo_Incidente (id_dispositivo,id_incidente,observacion) VALUES
+(1,1,'Grabó el intento'),(3,2,'Registro parcial');
+
+INSERT INTO Usuarios (username,hash_pass,rol,id_personal) VALUES
+('admin','$2y$...hash...', 'Admin', NULL),
+('supervisor','$2y$...hash...', 'Supervisor', 2);
+
+
+SELECT * FROM Incidentes WHERE id_instalacion = 1 ORDER BY fecha_hora DESC;
+
+-- 2) Personal con experiencia >= 5 años
+SELECT * FROM Personal WHERE experiencia >= 5 ORDER BY experiencia DESC;
+
+
+SELECT * FROM Dispositivos WHERE tipo = 'Cámara' AND ubicacion LIKE '%Entrada%' OR ubicacion LIKE '%entrada%';
+
+-- 4) Instalaciones que no son residenciales ni comerciales
+SELECT * FROM Instalaciones WHERE tipo NOT IN ('Residencial','Comercial');
+
+-- 5) Incidentes ocurridos en febrero de 2024
+SELECT * FROM Incidentes WHERE MONTH(fecha_hora) = 2 AND YEAR(fecha_hora) = 2024 ORDER BY fecha_hora;
+
+-- 6) Personal de especialidad Vigilante, Escolta o Supervisor
+SELECT * FROM Personal WHERE especialidad IN ('Vigilante','Escolta','Supervisor');
+
+SELECT * FROM Instalaciones
+WHERE MATCH(descripcion) AGAINST('+alta +seguridad' IN BOOLEAN MODE)
+   OR descripcion LIKE '%alta seguridad%' OR descripcion LIKE '%valor%';
+
+
+SELECT * FROM Comunicaciones WHERE respuesta_enviada = TRUE AND tipo LIKE '%Emergencia%';
+
+
+SELECT tipo, descripcion, tiempo_respuesta, fecha_hora FROM Incidentes ORDER BY tipo ASC, tiempo_respuesta ASC;
+
+
+SELECT
+  tipo,
+  CASE
+    WHEN HOUR(fecha_hora) BETWEEN 0 AND 5 THEN 'Madrugada'
+    WHEN HOUR(fecha_hora) BETWEEN 6 AND 11 THEN 'Mañana'
+    WHEN HOUR(fecha_hora) BETWEEN 12 AND 17 THEN 'Tarde'
+    ELSE 'Noche'
+  END AS franja_horaria,
+  COUNT(*) AS cantidad_incidentes,
+  AVG(tiempo_respuesta) AS tiempo_promedio_minutos
+FROM Incidentes
+GROUP BY tipo, franja_horaria
+ORDER BY tipo, franja_horaria;
+
+SELECT tipo, COUNT(*) AS total_incidentes FROM Incidentes GROUP BY tipo ORDER BY total_incidentes DESC;
+SELECT AVG(tiempo_respuesta) AS promedio_minutos FROM Incidentes WHERE tiempo_respuesta IS NOT NULL;
+SELECT MIN(fecha_hora) AS primer_incidente, MAX(fecha_hora) AS ultimo_incidente FROM Incidentes;
+
+
+SELECT * FROM Incidentes ORDER BY fecha_hora DESC LIMIT 10 OFFSET 0;
+
+
+SELECT nombre, COALESCE(ubicacion,'No registrada') AS ubicacion_clean FROM Instalaciones;
+SELECT * FROM Comunicaciones WHERE id_personal IS NULL;
+
+
+SELECT * FROM Incidentes WHERE YEAR(fecha_hora) = 2024 AND MONTH(fecha_hora) = 2;
+SELECT id_incidente, HOUR(fecha_hora) AS hora_del_dia FROM Incidentes;
+SELECT id_incidente, TIMESTAMPDIFF(MINUTE, fecha_hora, NOW()) AS minutos_desde_incidente FROM Incidentes;
+
+-- Agrupar por mes
+SELECT YEAR(fecha_hora) AS anio, MONTH(fecha_hora) AS mes, COUNT(*) AS total
+FROM Incidentes
+GROUP BY anio, mes
+ORDER BY anio DESC, mes DESC;
+
+
+SELECT i.id_incidente, i.tipo, d.id_dispositivo, d.tipo AS dispositivo_tipo, d.ubicacion
+FROM Incidentes i
+JOIN Dispositivos d ON d.id_instalacion = i.id_instalacion
+WHERE d.tipo = 'Cámara' AND i.fecha_hora >= '2024-01-01'
+ORDER BY i.fecha_hora DESC;
+
+WITH RECURSIVE arbol AS (
+  SELECT id_instalacion, nombre, parent_id, 1 AS nivel FROM Instalaciones WHERE parent_id IS NULL
+  UNION ALL
+  SELECT i.id_instalacion, i.nombre, i.parent_id, a.nivel + 1
+  FROM Instalaciones i
+  JOIN arbol a ON i.parent_id = a.id_instalacion
+)
+SELECT * FROM arbol ORDER BY nivel, nombre;
+
+USE securesys;
+
+
+CREATE TABLE Log_Dispositivos (
+  id_log INT AUTO_INCREMENT PRIMARY KEY,
+  id_dispositivo INT,
+  estado_anterior VARCHAR(50),
+  estado_nuevo VARCHAR(50),
+  fecha_cambio DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+DELIMITER //
+CREATE TRIGGER trg_estado_dispositivo_update
+BEFORE UPDATE ON Dispositivos
+FOR EACH ROW
+BEGIN
+  IF OLD.estado <> NEW.estado THEN
+    INSERT INTO Log_Dispositivos (id_dispositivo, estado_anterior, estado_nuevo)
+    VALUES (OLD.id_dispositivo, OLD.estado, NEW.estado);
+  END IF;
+END;
+//
+DELIMITER ;
+
+DELIMITER //
+CREATE TRIGGER trg_update_instalacion
+BEFORE UPDATE ON Instalaciones
+FOR EACH ROW
+BEGIN
+  SET NEW.actualizado_en = NOW();
+END;
+//
+DELIMITER ;
+
+
+DELIMITER //
+CREATE TRIGGER trg_prevent_delete_instalacion
+BEFORE DELETE ON Instalaciones
+FOR EACH ROW
+BEGIN
+  IF (SELECT COUNT(*) FROM Personal WHERE id_instalacion = OLD.id_instalacion) > 0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'No se puede eliminar la instalación: tiene personal asignado.';
+  END IF;
+END;
+//
+DELIMITER ;
+
+
+CREATE OR REPLACE VIEW vw_resumen_incidentes AS
+SELECT 
+  i.id_instalacion,
+  ins.nombre AS instalacion,
+  COUNT(i.id_incidente) AS total_incidentes,
+  ROUND(AVG(i.tiempo_respuesta), 2) AS tiempo_promedio,
+  MAX(i.fecha_hora) AS ultimo_incidente
+FROM Incidentes i
+JOIN Instalaciones ins ON i.id_instalacion = ins.id_instalacion
+GROUP BY i.id_instalacion, ins.nombre;
+
+
+CREATE OR REPLACE VIEW vw_personal_detalle AS
+SELECT 
+  p.id_personal,
+  p.nombre,
+  p.especialidad,
+  p.experiencia,
+  COALESCE(i.nombre, 'Sin instalación asignada') AS instalacion
+FROM Personal p
+LEFT JOIN Instalaciones i ON p.id_instalacion = i.id_instalacion;
+
+
+CREATE OR REPLACE VIEW vw_dispositivos_criticos AS
+SELECT * FROM Dispositivos WHERE estado IN ('Inactivo', 'Mantenimiento');
+
+
+
+
+DELIMITER //
+CREATE PROCEDURE sp_registrar_incidente (
+  IN p_tipo VARCHAR(50),
+  IN p_descripcion TEXT,
+  IN p_gravedad INT,
+  IN p_id_instalacion INT
+)
+BEGIN
+  INSERT INTO Incidentes (tipo, descripcion, gravedad, fecha_hora, id_instalacion)
+  VALUES (p_tipo, p_descripcion, p_gravedad, NOW(), p_id_instalacion);
+END;
+//
+DELIMITER ;
+
+
+DELIMITER //
+CREATE PROCEDURE sp_incidentes_recientes (IN p_dias INT)
+BEGIN
+  SELECT 
+    id_incidente, tipo, descripcion, fecha_hora, id_instalacion
+  FROM Incidentes
+  WHERE fecha_hora >= NOW() - INTERVAL p_dias DAY
+  ORDER BY fecha_hora DESC;
+END;
+//
+DELIMITER ;
+
+
+DELIMITER //
+CREATE PROCEDURE sp_purgar_incidentes_antiguos (IN p_meses INT)
+BEGIN
+  DELETE FROM Incidentes
+  WHERE fecha_hora < NOW() - INTERVAL p_meses MONTH;
+END;
+//
+DELIMITER ;
+
+
+
+DELIMITER //
+CREATE FUNCTION fn_promedio_respuesta(p_id_instalacion INT)
+RETURNS DECIMAL(10,2)
+DETERMINISTIC
+BEGIN
+  DECLARE promedio DECIMAL(10,2);
+  SELECT AVG(tiempo_respuesta)
+  INTO promedio
+  FROM Incidentes
+  WHERE id_instalacion = p_id_instalacion;
+  RETURN IFNULL(promedio, 0);
+END;
+//
+DELIMITER ;
+
+
+DELIMITER //
+CREATE FUNCTION fn_total_incidentes_tipo(p_tipo VARCHAR(50))
+RETURNS INT
+DETERMINISTIC
+BEGIN
+  DECLARE total INT;
+  SELECT COUNT(*) INTO total
+  FROM Incidentes
+  WHERE tipo = p_tipo;
+  RETURN total;
+END;
+//
+DELIMITER ;
+
+
+
+CREATE EVENT IF NOT EXISTS ev_purgar_incidentes
+ON SCHEDULE EVERY 1 DAY
+STARTS CURRENT_TIMESTAMP + INTERVAL 1 MINUTE
+DO
+  DELETE FROM Incidentes WHERE fecha_hora < NOW() - INTERVAL 12 MONTH;
+//
+DELIMITER ;
+
+DELIMITER //
+CREATE EVENT IF NOT EXISTS ev_log_semanal
+ON SCHEDULE EVERY 1 WEEK
+DO
+  INSERT INTO Comunicaciones (tipo, mensaje, respuesta_enviada, id_incidente, id_personal)
+  VALUES ('Sistema', 'Verificación automática semanal ejecutada', FALSE, 1, NULL);
+//
+DELIMITER ;
